@@ -41,3 +41,4 @@ backend/backup_*.sql
 *.dump
 **/backups/
 *.bak
+docs/entrega_final/
