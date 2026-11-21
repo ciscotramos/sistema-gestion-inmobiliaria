@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Diagrama de Arquitectura de Software y Read/Write Splitting</title>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: #ffffff;
+      padding: 40px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      display: inline-block;
+    }
+    .header {
+      margin-bottom: 24px;
+      border-bottom: 2px solid #e2e8f0;
+      padding-bottom: 12px;
+    }
+    .header h1 {
+      font-size: 24px;
+      color: #0f172a;
+    }
+    .header p {
+      font-size: 14px;
+      color: #64748b;
+    }
+    #diag-container {
+      background: #ffffff;
+    }
+    #diag-container svg {
+      max-width: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>Diagrama de Arquitectura de Software y Read/Write Splitting</h1>
+    <p>Curso Integrador II: Sistemas — UTP | Sistema Web de Gestión Inmobiliaria Century 21</p>
+  </div>
+  <div id="diag-container"></div>
+  <pre id="raw-mermaid" style="display:none;">
+flowchart TB
+    classDef client fill:#f0f9ff,stroke:#0284c7,stroke-width:2px,color:#0c4a6e;
+    classDef react fill:#e0f2fe,stroke:#0369a1,stroke-width:1.5px,color:#075985;
+    classDef security fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f;
+    classDef spring fill:#f1f5f9,stroke:#64748b,stroke-width:1.5px,color:#1e293b;
+    classDef routing fill:#fdf4ff,stroke:#c026d3,stroke-width:1.5px,color:#701a75;
+    classDef master fill:#fef2f2,stroke:#dc2626,stroke-width:2px,color:#7f1d1d;
+    classDef replica fill:#ecfdf5,stroke:#059669,stroke-width:2px,color:#064e3b;
+    classDef docker fill:#eef2ff,stroke:#4f46e5,stroke-width:1.5px,color:#312e81;
+
+    subgraph CLIENTE ["🌐 CAPA PRESENTACIÓN — FRONTEND (Vite Dev Server / Navegador Web)"]
+        direction TB
+        subgraph SPA ["React 18.2 + Vite 4.5.14 (Puerto 5173)"]
+            direction LR
+            router["React Router v6<br/>(Enrutador SPA)"]:::react
+            guard["RequireRole<br/>(Guardián RBAC)"]:::react
+            authContext["AuthContext<br/>(JWT sesion_actual)"]:::react
+            views["Vistas Modulares (React.lazy)<br/>Dashboard / Propiedades / CRM / ITIL"]:::react
+            apiClient["apiClient.js (Axios)<br/>Interceptor Bearer JWT & 401 Redirect"]:::react
+
+            router --> guard --> views
+            views --> authContext
+            views --> apiClient
+        end
+    end
+
+    apiClient ==>|"Protocolo HTTP/1.1 REST (JSON)<br/>Cabecera: Authorization: Bearer &lt;JWT&gt;<br/>CORS Permitido: localhost:5173"| BACKEND
+
+    subgraph BACKEND ["⚙️ CAPA APLICACIÓN — BACKEND (Spring Boot 3.3.4 + OpenJDK 21 LTS - Puerto 8080)"]
+        direction TB
+
+        subgraph SEC ["Seguridad y Autenticación (Spring Security 6)"]
+            direction LR
+            jwtFilter["JwtAuthenticationFilter<br/>(Extracción Bearer)"]:::security
+            jwtService["JwtService<br/>(HMAC-SHA256 / 24h)"]:::security
+            secCtx["SecurityContextHolder<br/>(ROLE_ADMIN / ROLE_AGENTE)"]:::security
+            errHandler["GlobalExceptionHandler<br/>(@RestControllerAdvice)"]:::security
+
+            jwtFilter --> jwtService --> secCtx
+        end
+
+        subgraph REST ["Controladores REST API (15 Controllers)"]
+            direction LR
+            c1["AdminController<br/>PropiedadController<br/>OperacionController"]:::spring
+            c2["ClienteController<br/>ContactoController<br/>SolicitudVisitaController"]:::spring
+            c3["TicketController (ITIL)<br/>ComisionController<br/>DashboardController"]:::spring
+        end
+
+        subgraph SERVICE ["Capa de Servicios Transaccionales (12 Services)"]
+            direction TB
+            srvLogic["Lógica de Negocio & Validaciones Jakarta (@Valid)<br/>Control Anti-IDOR: Resolución de identidad desde SecurityContext"]:::spring
+            srvTx["Gestión Transaccional y Concurrencia<br/>• @Transactional (Operaciones de Escritura / Master)<br/>• @Transactional(readOnly = true) (Operaciones de Lectura / Replica)<br/>• Concurrencia: Bloqueo Pesimista (findByIdWithLock / PESSIMISTIC_WRITE)"]:::spring
+            srvLogic --> srvTx
+        end
+
+        subgraph ROUTING ["Enrutamiento Dinámico de Datos (Read/Write Splitting)"]
+            direction TB
+            jpaRepo["Spring Data JPA Repositories (15 Repositorios)"]:::spring
+            lazyProxy["LazyConnectionDataSourceProxy<br/>(Difiere asignación física de conexión JDBC hasta consulta SQL)"]:::routing
+            routingDS{"RoutingDataSource (AbstractRoutingDataSource)<br/>¿TransactionSynchronizationManager.isCurrentTransactionReadOnly()?"}:::routing
+            poolMaster[("HikariCP Pool — Master<br/>(Conexiones de Escritura)")]:::master
+            poolReplica[("HikariCP Pool — Replica<br/>(Conexiones de Lectura)")]:::replica
+
+            jpaRepo --> lazyProxy --> routingDS
+            routingDS -->|"readOnly = false<br/>(INSERT, UPDATE, DELETE)"| poolMaster
+            routingDS -->|"readOnly = true<br/>(SELECT)"| poolReplica
+        end
+
+        SEC --> REST
+        REST --> SERVICE
+        SERVICE --> ROUTING
+    end
+
+    subgraph DOCKER ["🐳 CAPA PERSISTENCIA — DOCKER ENGINE 29.7.2 (Linux Mint 22.3)"]
+        direction LR
+
+        subgraph D_MASTER ["MySQL 8.0 Master (Contenedor 'inmobiliaria_db')"]
+            direction TB
+            dbMaster[("<b>MySQL 8 Master</b><br/>Puerto: 3306<br/>read_only = 0 (RW)<br/>server_id = 1")]:::master
+            binlog[("Binary Log<br/>mysql-bin.00000X")]:::master
+            dbMaster -->|"Transacciones ACID"| binlog
+        end
+
+        subgraph REPL ["Replicación Asíncrona MySQL"]
+            direction TB
+            ioThread["I/O Thread<br/>(Replica_IO_Running: Yes)"]:::docker
+            relayLog[("Relay Log")]:::docker
+            sqlThread["SQL Thread<br/>(Replica_SQL_Running: Yes)<br/>Seconds_Behind_Source: 0"]:::docker
+
+            ioThread --> relayLog --> sqlThread
+        end
+
+        subgraph D_REPLICA ["MySQL 8.0 Replica (Contenedor 'inmobiliaria_db_replica')"]
+            direction TB
+            dbReplica[("<b>MySQL 8 Replica</b><br/>Puerto: 3307<br/>read_only = 1 (RO)<br/>super_read_only = 1<br/>server_id = 2")]:::replica
+        end
+
+        binlog -.->|"Lectura asíncrona de eventos"| ioThread
+        sqlThread -.->|"Aplica transacciones a storage"| dbReplica
+    end
+
+    poolMaster ==>|"JDBC Master (Escritura directa)"| dbMaster
+    poolReplica ==>|"JDBC Replica (Lectura balanceada)"| dbReplica
+  </pre>
+  <script>
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: 'default',
+      securityLevel: 'loose',
+      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+    });
+    const mmd = document.getElementById('raw-mermaid').innerText.trim();
+    mermaid.render('renderedSvg', mmd).then(res => {
+      document.getElementById('diag-container').innerHTML = res.svg;
+      window.isRendered = true;
+    }).catch(err => {
+      document.getElementById('diag-container').innerHTML = '<div style="color:red;padding:20px;">Error al compilar diagrama: ' + err.message + '</div>';
+    });
+  </script>
+</body>
+</html>

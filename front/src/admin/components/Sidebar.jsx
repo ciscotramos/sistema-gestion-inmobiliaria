@@ -4,21 +4,30 @@ import { useAuth } from "../../auth/useAuth";
 const ADMIN_NAV = [
   { to: "/admin/dashboard",   icon: "📊", label: "Dashboard" },
   { to: "/admin/clientes",    icon: "👥", label: "Clientes" },
+  { to: "/admin/contactos",   icon: "✉️", label: "Contactos" },
+  { to: "/admin/visitas",     icon: "📅", label: "Visitas" },
   { to: "/admin/propiedades", icon: "🏠", label: "Propiedades" },
   { to: "/admin/alquileres",  icon: "📋", label: "Alquileres" },
   { to: "/admin/comisiones",  icon: "💰", label: "Comisiones" },
   { to: "/admin/usuarios",    icon: "👤", label: "Usuarios / Agentes" },
   { to: "/admin/operaciones", icon: "🤝", label: "Operaciones" },
   { to: "/admin/reportes",    icon: "📈", label: "Reportes" },
+  { to: "/admin/incidentes",  icon: "🎫", label: "Incidencias" },
 ];
 
 const AGENT_NAV = [
+  { to: "/agente/dashboard",   icon: "📊", label: "Dashboard" },
   { to: "/agente/propiedades", icon: "🏠", label: "Mis propiedades" },
   { to: "/agente/clientes",    icon: "👥", label: "Clientes / Prospectos" },
-  { to: "/agente/alquileres",  icon: "📋", label: "Mis alquileres" },
   { to: "/agente/contactos",   icon: "✉️", label: "Solicitudes / Contactos" },
+  { to: "/agente/visitas",     icon: "📅", label: "Mis visitas" },
+  { to: "/agente/operaciones", icon: "🤝", label: "Mis operaciones" },
+  { to: "/agente/alquileres",  icon: "📋", label: "Mis alquileres" },
+  { to: "/agente/comisiones",  icon: "💰", label: "Mis comisiones" },
+  { to: "/agente/incidentes",  icon: "🎫", label: "Mis incidencias" },
   { to: "/agente/perfil",      icon: "👤", label: "Mi perfil" },
 ];
+
 
 export default function Sidebar({ collapsed, onToggle }) {
   const { usuario } = useAuth();
@@ -29,7 +38,7 @@ export default function Sidebar({ collapsed, onToggle }) {
 
   const isAdmin = usuario?.rol === "ADMIN";
   const NAV_ITEMS = isAdmin ? ADMIN_NAV : AGENT_NAV;
-  const homeLink = isAdmin ? "/admin/dashboard" : "/agente/propiedades";
+  const homeLink = isAdmin ? "/admin/dashboard" : "/agente/dashboard";
 
   return (
     <aside className={`admin-sidebar${collapsed ? " collapsed" : ""}`}>

@@ -1,76 +1,72 @@
 /**
- * clientesService.js
+ * src/admin/services/clientesService.js
  * Capa de servicio para el módulo de Clientes.
- *
- * PREPARADO PARA BACKEND:
- * Cuando exista la API REST, reemplazar el cuerpo de cada función
- * con la llamada fetch/axios correspondiente.
- *
- * Ejemplo futuro:
- *   const API_BASE = import.meta.env.VITE_API_URL + "/clientes";
- *   export const getClientes = () => fetch(API_BASE).then(r => r.json());
+ * Conectada directamente a la API REST de Spring Boot (:8080) con autenticación JWT.
  */
 
-// TODO: Descomentar y configurar cuando exista el backend
-// const API_BASE = `${import.meta.env.VITE_API_URL}/clientes`;
+import { apiRequest } from "../../services/apiClient";
 
 /**
- * Obtiene el listado de clientes.
- * @returns {Promise<Array>}
+ * Obtiene el listado paginado de clientes con filtros opcionales.
+ * @param {Object} params - Parámetros de consulta (search, tipo, estado, agenteId, page, size, sortBy, sortDir)
+ * @returns {Promise<Object>} Page<ClienteResponseDTO> devuelto por Spring Boot
  */
-export const getClientes = async () => {
-  // TODO: return fetch(API_BASE).then(r => r.json());
-  return [];
+export const getClientes = async (params = {}) => {
+  const query = new URLSearchParams();
+
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== "" && value !== "Todos") {
+      query.append(key, value);
+    }
+  });
+
+  const queryString = query.toString() ? `?${query.toString()}` : "";
+  return await apiRequest(`/api/clientes${queryString}`);
 };
 
 /**
- * Obtiene un cliente por ID.
+ * Obtiene el detalle de un cliente por su ID.
+ * Garantía de consistencia Read-Your-Own-Writes directamente desde Master en el backend.
  * @param {number|string} id
- * @returns {Promise<Object>}
+ * @returns {Promise<Object>} ClienteResponseDTO
  */
 export const getClienteById = async (id) => {
-  // TODO: return fetch(`${API_BASE}/${id}`).then(r => r.json());
-  return null;
+  return await apiRequest(`/api/clientes/${id}`);
 };
 
 /**
- * Crea un nuevo cliente.
- * @param {Object} data
- * @returns {Promise<Object>}
+ * Registra un nuevo cliente en el sistema.
+ * @param {Object} data - Objeto compatible con ClienteCreateDTO
+ * @returns {Promise<Object>} ClienteResponseDTO (HTTP 201 Created)
  */
 export const createCliente = async (data) => {
-  // TODO:
-  // return fetch(API_BASE, {
-  //   method: "POST",
-  //   headers: { "Content-Type": "application/json" },
-  //   body: JSON.stringify(data),
-  // }).then(r => r.json());
-  throw new Error("Backend no implementado aún.");
+  return await apiRequest("/api/clientes", {
+    method: "POST",
+    body: data,
+  });
 };
 
 /**
- * Actualiza un cliente existente.
+ * Actualiza la información de un cliente existente.
  * @param {number|string} id
- * @param {Object} data
- * @returns {Promise<Object>}
+ * @param {Object} data - Objeto compatible con ClienteUpdateDTO
+ * @returns {Promise<Object>} ClienteResponseDTO (HTTP 200 OK)
  */
 export const updateCliente = async (id, data) => {
-  // TODO:
-  // return fetch(`${API_BASE}/${id}`, {
-  //   method: "PUT",
-  //   headers: { "Content-Type": "application/json" },
-  //   body: JSON.stringify(data),
-  // }).then(r => r.json());
-  throw new Error("Backend no implementado aún.");
+  return await apiRequest(`/api/clientes/${id}`, {
+    method: "PUT",
+    body: data,
+  });
 };
 
 /**
- * Elimina un cliente por ID.
+ * Desactiva lógicamente un cliente (cambia estado a 'Inactivo').
+ * Requiere rol ADMIN.
  * @param {number|string} id
- * @returns {Promise<void>}
+ * @returns {Promise<void>} HTTP 204 No Content
  */
 export const deleteCliente = async (id) => {
-  // TODO:
-  // return fetch(`${API_BASE}/${id}`, { method: "DELETE" });
-  throw new Error("Backend no implementado aún.");
+  return await apiRequest(`/api/clientes/${id}`, {
+    method: "DELETE",
+  });
 };

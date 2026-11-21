@@ -21,15 +21,20 @@ const Login         = lazy(() => import("./pages/Login"));
 
 // ── Panel Admin: lazy (nunca se necesita en carga pública) ─
 const Dashboard      = lazy(() => import("./admin/pages/Dashboard"));
+const DashboardAgente = lazy(() => import("./admin/pages/DashboardAgente"));
 const Clientes       = lazy(() => import("./admin/pages/Clientes"));
 const Propiedades    = lazy(() => import("./admin/pages/Propiedades"));
 const Operaciones    = lazy(() => import("./admin/pages/Operaciones"));
 const Alquileres     = lazy(() => import("./admin/pages/Alquileres"));
 const Comisiones     = lazy(() => import("./admin/pages/Comisiones"));
+const ComisionesAgente = lazy(() => import("./admin/pages/ComisionesAgente"));
 const Usuarios       = lazy(() => import("./admin/pages/Usuarios"));
 const Reportes       = lazy(() => import("./admin/pages/Reportes"));
 const ContactosAgente = lazy(() => import("./admin/pages/ContactosAgente"));
+const Visitas        = lazy(() => import("./admin/pages/Visitas"));
 const PerfilAgente   = lazy(() => import("./admin/pages/PerfilAgente"));
+const Incidentes     = lazy(() => import("./admin/pages/Incidentes"));
+
 
 /** Spinner mínimo para Suspense fallback — no bloquea pintura */
 function PageLoader() {
@@ -39,7 +44,7 @@ function PageLoader() {
 function RequireRole({ rol, children }) {
   const { usuario } = useAuth();
   if (!usuario) return <Navigate to="/login" replace />;
-  if (usuario.rol !== rol && rol === "ADMIN") return <Navigate to="/agente/propiedades" replace />;
+  if (usuario.rol !== rol && rol === "ADMIN") return <Navigate to="/agente/dashboard" replace />;
   if (usuario.rol !== rol && rol === "AGENTE") return <Navigate to="/admin/dashboard" replace />;
   return children;
 }
@@ -99,17 +104,24 @@ export default function App() {
               <Route path="/admin/comisiones" element={<Comisiones />} />
               <Route path="/admin/usuarios" element={<Usuarios />} />
               <Route path="/admin/contactos" element={<ContactosAgente />} />
+              <Route path="/admin/visitas" element={<Visitas />} />
               <Route path="/admin/reportes" element={<Reportes />} />
+              <Route path="/admin/incidentes" element={<Incidentes />} />
             </Route>
 
             {/* ─── PANEL DEL AGENTE ─────────────────────────────── */}
             <Route element={<RequireRole rol="AGENTE"><Outlet /></RequireRole>}>
-              <Route path="/agente" element={<Navigate to="/agente/propiedades" replace />} />
+              <Route path="/agente" element={<Navigate to="/agente/dashboard" replace />} />
+              <Route path="/agente/dashboard" element={<DashboardAgente />} />
               <Route path="/agente/propiedades" element={<Propiedades />} />
               <Route path="/agente/clientes" element={<Clientes />} />
+              <Route path="/agente/operaciones" element={<Operaciones />} />
               <Route path="/agente/alquileres" element={<Alquileres />} />
+              <Route path="/agente/comisiones" element={<ComisionesAgente />} />
               <Route path="/agente/contactos" element={<ContactosAgente />} />
+              <Route path="/agente/visitas" element={<Visitas />} />
               <Route path="/agente/perfil" element={<PerfilAgente />} />
+              <Route path="/agente/incidentes" element={<Incidentes />} />
             </Route>
 
             {/* ─── 404 ──────────────────────────────────────────── */}

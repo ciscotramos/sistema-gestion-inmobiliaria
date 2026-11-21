@@ -1,0 +1,78 @@
+groups:
+  - name: century21_backend_alerts
+    rules:
+      # 1. Disponibilidad del backend Spring Boot
+      - alert: Century21BackendDown
+        expr: up{job="century21-backend"} == 0
+        for: 30s
+        labels:
+          severity: critical
+          priority_id: "1"
+          tipo_incidente: "Software"
+        annotations:
+          summary: "Backend Century 21 no disponible (DOWN)"
+          description: "El servicio {{ $labels.instance }} dejó de responder a Prometheus durante más de 30 segundos."
+
+      # 2. Porcentaje de errores HTTP 5xx superior al 5% respecto al total de solicitudes
+      - alert: Century21HighHttp5xxRate
+        expr: |
+          (
+            sum(rate(http_server_requests_seconds_count{job="century21-backend", status=~"5.."}[2m]))
+            /
+            sum(rate(http_server_requests_seconds_count{job="century21-backend"}[2m]))
+          ) * 100 > 5
+          and
+          sum(rate(http_server_requests_seconds_count{job="century21-backend"}[2m])) > 0
+        for: 1m
+        labels:
+          severity: critical
+          priority_id: "1"
+          tipo_incidente: "Software"
+        annotations:
+          summary: "Tasa de errores HTTP 5xx superior al 5%"
+          description: "El porcentaje de errores HTTP 5xx en Century 21 alcanzó {{ printf \"%.2f\" $value }}% durante al menos 1 minuto."
+
+      # 3. Uso elevado de CPU en el proceso JVM
+      - alert: Century21HighCpuUsage
+        expr: process_cpu_usage{job="century21-backend"} * 100 > 85
+        for: 1m
+        labels:
+          severity: warning
+          priority_id: "2"
+          tipo_incidente: "Software"
+        annotations:
+          summary: "Uso elevado de CPU en el backend JVM"
+          description: "El consumo de CPU del proceso JVM superó el 85% (actual: {{ printf \"%.2f\" $value }}%)."
+
+      # 4. Uso de memoria Heap JVM superior al 85%
+      - alert: Century21HighJvmHeapUsage
+        expr: |
+          (
+            sum(jvm_memory_used_bytes{job="century21-backend", area="heap"})
+            /
+            sum(jvm_memory_max_bytes{job="century21-backend", area="heap"})
+          ) * 100 > 85
+        for: 2m
+        labels:
+          severity: warning
+          priority_id: "2"
+          tipo_incidente: "Software"
+        annotations:
+          summary: "Uso de memoria Heap JVM superior al 85%"
+          description: "La memoria Heap de la JVM alcanzó {{ printf \"%.2f\" $value }}% de su capacidad máxima."
+
+      # 5. Latencia percentil 95 (p95) superior a 1 segundo
+      - alert: Century21HighLatencyP95
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(http_server_requests_seconds_bucket{job="century21-backend"}[2m]))
+          ) > 1
+        for: 2m
+        labels:
+          severity: warning
+          priority_id: "2"
+          tipo_incidente: "Software"
+        annotations:
+          summary: "Latencia HTTP p95 superior a 1 segundo"
+          description: "El percentil 95 de duración de solicitudes HTTP alcanzó {{ printf \"%.3f\" $value }} segundos."

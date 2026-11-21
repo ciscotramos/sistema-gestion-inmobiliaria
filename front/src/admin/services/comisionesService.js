@@ -1,50 +1,120 @@
 /**
- * comisionesService.js
+ * src/admin/services/comisionesService.js
+ *
  * Capa de servicio para el módulo de Comisiones.
- *
- * PREPARADO PARA BACKEND.
- * Las comisiones son información INTERNA del sistema.
- * NUNCA deben exponerse al frontend público.
- *
- * Acceso futuro por rol:
- *   ADMIN → ver todas las comisiones
- *   AGENTE → ver solo sus propias comisiones (/agente/comisiones)
+ * Conectada a la API REST de Spring Boot (:8080) con autenticación JWT y control RBAC.
  */
+import { apiRequest } from "../../services/apiClient";
 
-// const API_BASE = `${import.meta.env.VITE_API_URL}/comisiones`;
+/**
+ * Obtiene el listado paginado de comisiones con filtros dinámicos.
+ * @param {Object} params - search, tipoOperacion, estado, moneda, agenteId, fechaCalculoDesde, fechaCalculoHasta, fechaPagoDesde, fechaPagoHasta, page, size, sortBy, sortDir
+ * @returns {Promise<Object>} Page<ComisionResponseDTO>
+ */
+export const getComisiones = async (params = {}) => {
+  const query = new URLSearchParams();
 
-export const getComisiones = async () => {
-  // TODO: return fetch(API_BASE).then(r => r.json());
-  return [];
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== "" && value !== "Todos" && value !== "Todas") {
+      if (key === "page") {
+        // Frontend es 1-indexed, Spring Boot Pageable es 0-indexed
+        query.append("page", Math.max(0, Number(value) - 1));
+      } else {
+        query.append(key, value);
+      }
+    }
+  });
+
+  const queryString = query.toString() ? `?${query.toString()}` : "";
+  return await apiRequest(`/api/comisiones${queryString}`);
 };
 
+/**
+ * Obtiene el detalle de una comisión por su ID.
+ * @param {number|string} id
+ * @returns {Promise<Object>} ComisionResponseDTO
+ */
 export const getComisionById = async (id) => {
-  // TODO: return fetch(`${API_BASE}/${id}`).then(r => r.json());
-  return null;
+  return await apiRequest(`/api/comisiones/${id}`);
 };
 
+/**
+ * Obtiene el resumen financiero de comisiones segregado por moneda (USD y PEN).
+ * @returns {Promise<Object>} ComisionResumenDTO: { usd: ComisionMonedaResumenDTO, pen: ComisionMonedaResumenDTO }
+ */
+export const getResumenComisiones = async () => {
+  return await apiRequest("/api/comisiones/resumen");
+};
+
+/**
+ * Registra manualmente una comisión (exclusivo ADMIN).
+ * @param {Object} data - { tipoOperacion: 'Venta'|'Alquiler', operacionId?: number, alquilerId?: number }
+ * @returns {Promise<Object>} ComisionResponseDTO (HTTP 201 Created)
+ */
 export const createComision = async (data) => {
-  // TODO:
-  // return fetch(API_BASE, {
-  //   method: "POST",
-  //   headers: { "Content-Type": "application/json" },
-  //   body: JSON.stringify(data),
-  // }).then(r => r.json());
-  throw new Error("Backend no implementado aún.");
+  const payload = {
+    tipoOperacion: data.tipoOperacion,
+  };
+  if (data.operacionId) {
+    payload.operacionId = Number(data.operacionId);
+  }
+  if (data.alquilerId) {
+    payload.alquilerId = Number(data.alquilerId);
+  }
+
+  return await apiRequest("/api/comisiones", {
+    method: "POST",
+    body: payload,
+  });
 };
 
-export const updateComision = async (id, data) => {
-  // TODO:
-  // return fetch(`${API_BASE}/${id}`, {
-  //   method: "PUT",
-  //   headers: { "Content-Type": "application/json" },
-  //   body: JSON.stringify(data),
-  // }).then(r => r.json());
-  throw new Error("Backend no implementado aún.");
+/**
+ * Registra el pago de una comisión pendiente (exclusivo ADMIN).
+ * @param {number|string} id
+ * @param {Object} [data] - { fechaPago?: string (YYYY-MM-DD) }
+ * @returns {Promise<Object>} ComisionResponseDTO
+ */
+export const pagarComision = async (id, data = {}) => {
+  const payload = {};
+  if (data?.fechaPago) {
+    payload.fechaPago = data.fechaPago;
+  }
+
+  return await apiRequest(`/api/comisiones/${id}/pagar`, {
+    method: "PATCH",
+    body: payload,
+  });
 };
 
+/**
+ * Cancela una comisión pendiente (exclusivo ADMIN).
+ * @param {number|string} id
+ * @returns {Promise<Object>} ComisionResponseDTO
+ */
+export const cancelarComision = async (id) => {
+  return await apiRequest(`/api/comisiones/${id}/cancelar`, {
+    method: "PATCH",
+    body: {},
+  });
+};
+
+/**
+ * Elimina una comisión en estado 'Pendiente' o 'Cancelada' (exclusivo ADMIN).
+ * @param {number|string} id
+ * @returns {Promise<void>}
+ */
 export const deleteComision = async (id) => {
-  // TODO:
-  // return fetch(`${API_BASE}/${id}`, { method: "DELETE" });
-  throw new Error("Backend no implementado aún.");
+  return await apiRequest(`/api/comisiones/${id}`, {
+    method: "DELETE",
+  });
+};
+
+export default {
+  getComisiones,
+  getComisionById,
+  getResumenComisiones,
+  createComision,
+  pagarComision,
+  cancelarComision,
+  deleteComision,
 };

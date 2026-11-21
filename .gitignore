@@ -12,6 +12,7 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+!.env.monitoring.example
 *.local
 *.pem
 *.key
@@ -33,8 +34,10 @@ dist/
 dist-ssr/
 target/
 
-# Copias de seguridad de bases de datos
+# Copias de seguridad de bases de datos y respaldos locales
 *.sql.bak
 backup_*.sql
 backend/backup_*.sql
 *.dump
+**/backups/
+*.bak

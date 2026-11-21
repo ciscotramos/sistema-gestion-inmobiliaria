@@ -95,6 +95,9 @@ public class SecurityConfig {
                         // Rutas públicas
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/api/public/**").permitAll()
+                        // Endpoints de observabilidad permitidos únicamente para healthcheck y scraping Prometheus
+                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**", "/actuator/prometheus").permitAll()
+                        .requestMatchers("/actuator/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/distritos/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/caracteristicas/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/propiedades/**").permitAll()
@@ -109,6 +112,46 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/api/propiedades/**").hasAnyRole("ADMIN", "AGENTE")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/agente/**").hasAnyRole("ADMIN", "AGENTE")
+                        // Rutas del módulo de tickets (ITIL)
+                        .requestMatchers(HttpMethod.GET, "/api/tickets/catalogos/**").hasAnyRole("ADMIN", "AGENTE")
+                        .requestMatchers(HttpMethod.GET, "/api/tickets/**").hasAnyRole("ADMIN", "AGENTE")
+                        .requestMatchers(HttpMethod.POST, "/api/tickets").hasAnyRole("ADMIN", "AGENTE")
+                        .requestMatchers(HttpMethod.PUT, "/api/tickets/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/tickets/**").hasRole("ADMIN")
+                        // Rutas del módulo de clientes
+                        .requestMatchers(HttpMethod.GET, "/api/clientes/**").hasAnyRole("ADMIN", "AGENTE")
+                        .requestMatchers(HttpMethod.POST, "/api/clientes").hasAnyRole("ADMIN", "AGENTE")
+                        .requestMatchers(HttpMethod.PUT, "/api/clientes/**").hasAnyRole("ADMIN", "AGENTE")
+                        .requestMatchers(HttpMethod.DELETE, "/api/clientes/**").hasRole("ADMIN")
+                        // Rutas del módulo de contactos y seguimientos
+                        .requestMatchers(HttpMethod.GET, "/api/contactos/**").hasAnyRole("ADMIN", "AGENTE")
+                        .requestMatchers(HttpMethod.PUT, "/api/contactos/*/asignar").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/api/contactos/*/estado").hasAnyRole("ADMIN", "AGENTE")
+                        .requestMatchers(HttpMethod.POST, "/api/contactos/*/seguimientos").hasAnyRole("ADMIN", "AGENTE")
+                        // Rutas del módulo de solicitudes de visita
+                        .requestMatchers(HttpMethod.GET, "/api/visitas/**").hasAnyRole("ADMIN", "AGENTE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/visitas/*/estado").hasAnyRole("ADMIN", "AGENTE")
+                        // Rutas del módulo de operaciones
+                        .requestMatchers(HttpMethod.GET, "/api/operaciones/**").hasAnyRole("ADMIN", "AGENTE")
+                        .requestMatchers(HttpMethod.POST, "/api/operaciones").hasAnyRole("ADMIN", "AGENTE")
+                        .requestMatchers(HttpMethod.PUT, "/api/operaciones/**").hasAnyRole("ADMIN", "AGENTE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/operaciones/*/estado").hasAnyRole("ADMIN", "AGENTE")
+                        .requestMatchers(HttpMethod.DELETE, "/api/operaciones/**").hasRole("ADMIN")
+                        // Rutas del módulo de alquileres
+                        .requestMatchers(HttpMethod.GET, "/api/alquileres/**").hasAnyRole("ADMIN", "AGENTE")
+                        .requestMatchers(HttpMethod.POST, "/api/alquileres").hasAnyRole("ADMIN", "AGENTE")
+                        .requestMatchers(HttpMethod.PUT, "/api/alquileres/**").hasAnyRole("ADMIN", "AGENTE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/alquileres/*/estado").hasAnyRole("ADMIN", "AGENTE")
+                        .requestMatchers(HttpMethod.DELETE, "/api/alquileres/**").hasRole("ADMIN")
+                        // Rutas del módulo de comisiones
+                        .requestMatchers(HttpMethod.GET, "/api/comisiones/**").hasAnyRole("ADMIN", "AGENTE")
+                        .requestMatchers(HttpMethod.POST, "/api/comisiones").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/api/comisiones/*/pagar").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/api/comisiones/*/cancelar").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/comisiones/**").hasRole("ADMIN")
+                        // Rutas del dashboard gerencial y del agente
+                        .requestMatchers("/api/dashboard/admin").hasRole("ADMIN")
+                        .requestMatchers("/api/dashboard/agente").hasRole("AGENTE")
                         // Cualquier otra petición debe estar autenticada
                         .anyRequest().authenticated()
                 )

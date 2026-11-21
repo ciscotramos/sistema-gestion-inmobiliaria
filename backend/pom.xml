@@ -63,6 +63,16 @@
 			<scope>runtime</scope>
 		</dependency>
 
+		<!-- Observabilidad: Spring Boot Actuator & Micrometer Prometheus -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-actuator</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>io.micrometer</groupId>
+			<artifactId>micrometer-registry-prometheus</artifactId>
+		</dependency>
+
 		<!-- Test Starter -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

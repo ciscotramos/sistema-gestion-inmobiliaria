@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { getContactosMock, setContactosMock } from "../data/contactos";
+import { createContactoPublico } from "../services/contactosService";
 import "./Contact.css";
 
 const CONTACT_INFO = [
@@ -37,28 +37,48 @@ export default function Contact() {
   const [form, setForm] = useState(INITIAL_FORM);
   const [errors, setErrors] = useState({});
   const [submitted, setSubmitted] = useState(false);
+  const [serverError, setServerError] = useState("");
   const [loading, setLoading] = useState(false);
 
   const validate = () => {
     const e = {};
-    if (!form.nombre.trim()) e.nombre = "El nombre es requerido";
-    if (!form.email.trim()) {
-      e.email = "El correo es requerido";
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) {
+    if (!form.nombre.trim()) {
+      e.nombre = "El nombre es requerido";
+    } else if (form.nombre.trim().length < 2) {
+      e.nombre = "El nombre debe tener al menos 2 caracteres";
+    }
+
+    const hasEmail = form.email.trim().length > 0;
+    const hasTel = form.telefono.trim().length > 0;
+
+    if (!hasEmail && !hasTel) {
+      e.contacto = "Debe proporcionar al menos un medio de contacto: correo o teléfono";
+    }
+
+    if (hasEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
       e.email = "El correo no es válido";
     }
-    if (!form.telefono.trim()) e.telefono = "El teléfono es requerido";
-    if (!form.mensaje.trim()) e.mensaje = "El mensaje es requerido";
+
+    if (!form.mensaje.trim()) {
+      e.mensaje = "El mensaje es requerido";
+    } else if (form.mensaje.trim().length < 5) {
+      e.mensaje = "El mensaje debe tener al menos 5 caracteres";
+    }
+
     return e;
   };
 
   const handleChange = (e) => {
     const { name, value } = e.target;
     setForm((f) => ({ ...f, [name]: value }));
-    if (errors[name]) setErrors((er) => ({ ...er, [name]: undefined }));
+    if (errors[name] || errors.contacto) {
+      setErrors((er) => ({ ...er, [name]: undefined, contacto: undefined }));
+    }
+    if (serverError) setServerError("");
+    if (submitted) setSubmitted(false);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const errs = validate();
     if (Object.keys(errs).length > 0) {
@@ -67,33 +87,27 @@ export default function Contact() {
     }
 
     setLoading(true);
-    // Simulating API call and MOCK persistence
-    setTimeout(() => {
-      const currentContacts = getContactosMock();
-      const registro = {
-        id: Date.now(),
-        nombre: form.nombre + (form.apellido ? " " + form.apellido : ""),
-        email: form.email,
-        telefono: form.telefono,
-        mensaje: form.mensaje,
-        propiedad: "General",
-        propiedad_id: null,
-        agente_id: null,
-        tipo: "Contacto general",
-        origen: "Contacto general",
-        fecha: new Date().toISOString(),
-        estado: "Pendiente",
-        seguimientos: []
-      };
-      
-      const newList = [registro, ...currentContacts];
-      setContactosMock(newList);
-      console.log("✅ Registro guardado en MOCK (Contacto General):", registro);
+    setServerError("");
+    setSubmitted(false);
 
-      setLoading(false);
+    try {
+      await createContactoPublico({
+        nombre: form.nombre.trim(),
+        apellido: form.apellido.trim() || undefined,
+        email: form.email.trim() || undefined,
+        telefono: form.telefono.trim() || undefined,
+        mensaje: form.mensaje.trim(),
+      });
+
       setSubmitted(true);
       setForm(INITIAL_FORM);
-    }, 1200);
+      setErrors({});
+    } catch (err) {
+      console.error("Error al registrar contacto:", err);
+      setServerError(err.message || "Ocurrió un error al enviar el mensaje. Intente nuevamente.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -149,6 +163,12 @@ export default function Contact() {
             <p>Completa el formulario y te responderemos en menos de 24 horas.</p>
 
             <form className="contact-form" onSubmit={handleSubmit} noValidate>
+              {serverError && (
+                <div style={{ background: "#f8d7da", color: "#721c24", padding: "12px", borderRadius: "8px", marginBottom: "16px", border: "1px solid #f5c6cb", fontSize: "14px" }}>
+                  ⚠️ {serverError}
+                </div>
+              )}
+
               <div className="form-row">
                 <div className="form-group">
                   <label htmlFor="nombre">Nombre *</label>
@@ -183,18 +203,24 @@ export default function Contact() {
                 </div>
               </div>
 
+              {errors.contacto && (
+                <div style={{ color: "var(--color-error)", fontSize: "13px", marginBottom: "8px", fontWeight: "500" }}>
+                  ℹ️ {errors.contacto}
+                </div>
+              )}
+
               <div className="form-row">
                 <div className="form-group">
-                  <label htmlFor="email">Correo electrónico *</label>
+                  <label htmlFor="email">Correo electrónico</label>
                   <input
                     id="email"
                     name="email"
                     type="email"
-                    className="form-control"
+                    className={`form-control${errors.email || errors.contacto ? " error" : ""}`}
                     placeholder="tu@correo.com"
                     value={form.email}
                     onChange={handleChange}
-                    style={errors.email ? { borderColor: "var(--color-error)" } : {}}
+                    style={errors.email || errors.contacto ? { borderColor: "var(--color-error)" } : {}}
                   />
                   {errors.email && (
                     <span style={{ fontSize: "12px", color: "var(--color-error)" }}>
@@ -204,16 +230,16 @@ export default function Contact() {
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="telefono">Teléfono *</label>
+                  <label htmlFor="telefono">Teléfono</label>
                   <input
                     id="telefono"
                     name="telefono"
                     type="tel"
-                    className="form-control"
+                    className={`form-control${errors.telefono || errors.contacto ? " error" : ""}`}
                     placeholder="+51 999 999 999"
                     value={form.telefono}
                     onChange={handleChange}
-                    style={errors.telefono ? { borderColor: "var(--color-error)" } : {}}
+                    style={errors.telefono || errors.contacto ? { borderColor: "var(--color-error)" } : {}}
                   />
                   {errors.telefono && (
                     <span style={{ fontSize: "12px", color: "var(--color-error)" }}>

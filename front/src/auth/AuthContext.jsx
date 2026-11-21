@@ -34,7 +34,24 @@ export function AuthProvider({ children }) {
 
       localStorage.setItem(TOKEN_KEY, data.token);
 
+      let id = null;
+      try {
+        const base64Url = data.token.split(".")[1];
+        const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
+        const jsonPayload = decodeURIComponent(
+          atob(base64)
+            .split("")
+            .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
+            .join("")
+        );
+        const parsed = JSON.parse(jsonPayload);
+        id = parsed.id || null;
+      } catch (_) {
+        // Fallback visual silencioso
+      }
+
       const sesion = {
+        id,
         nombre: data.nombre,
         email: data.email,
         rol: data.rol,

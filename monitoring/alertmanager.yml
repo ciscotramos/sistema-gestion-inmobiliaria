@@ -1,0 +1,20 @@
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: "century21-itil-webhook"
+  group_by: ["alertname", "job", "instance"]
+  group_wait: 5s
+  group_interval: 10s
+  repeat_interval: 1h
+
+receivers:
+  - name: "century21-itil-webhook"
+    webhook_configs:
+      - url: "http://127.0.0.1:9095/api/v1/alerts"
+        send_resolved: true
+        max_alerts: 10
+        http_config:
+          authorization:
+            type: Bearer
+            credentials_file: /tmp/webhook_bridge_token
