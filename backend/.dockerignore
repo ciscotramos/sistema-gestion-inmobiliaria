@@ -1,0 +1,5 @@
+target/
+*.sql
+db/
+.idea/
+.vscode/

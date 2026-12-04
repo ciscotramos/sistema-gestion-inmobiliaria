@@ -1,0 +1,17 @@
+# Imagen del backend para Docker Compose (entorno local, alta disponibilidad y CI).
+# Compila con Maven dentro de la imagen, así no hace falta tener Java ni Maven instalados.
+# El Dockerfile original (copia un .jar ya compilado) se mantiene sin cambios para el despliegue.
+FROM maven:3.9-eclipse-temurin-21 AS compilacion
+WORKDIR /build
+COPY pom.xml .
+RUN mvn -B -q dependency:go-offline
+COPY src ./src
+RUN mvn -B -q -DskipTests package
+
+FROM eclipse-temurin:21-jre-alpine
+WORKDIR /app
+RUN addgroup -S app && adduser -S app -G app
+COPY --from=compilacion /build/target/*.jar app.jar
+USER app
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "app.jar"]
