@@ -7,9 +7,8 @@
 #   export REMOTO_USUARIO=avnadmin REMOTO_CLAVE='...'
 #   ./scripts/cargar-bd-remota.sh
 #
-# Crea la base inmobiliaria_db si no existe y ejecuta, en orden:
-#   schema_v1.sql y data.sql en latin1 (como la base del equipo; lo requiere
-#   OperacionEstadoConverter) y schema_tickets.sql y data_tickets.sql en utf8mb4.
+# Crea la base inmobiliaria_db si no existe y ejecuta, en orden y en utf8mb4:
+#   schema_v1.sql, data.sql, schema_tickets.sql y data_tickets.sql.
 # ATENCIÓN: schema_v1.sql borra y vuelve a crear las tablas (DROP TABLE IF EXISTS).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -31,14 +30,16 @@ mysql_remoto -e "SELECT VERSION() AS version_mysql;"
 mysql_remoto -e "CREATE DATABASE IF NOT EXISTS \`$DB\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 
 for f in schema_v1.sql data.sql; do
-  echo "Ejecutando $f (latin1)"
-  mysql_remoto --default-character-set=latin1 "$DB" < "backend/$f"
+  echo "Ejecutando $f"
+  mysql_remoto --default-character-set=utf8mb4 "$DB" < "backend/$f"
 done
 for f in schema_tickets.sql data_tickets.sql; do
-  echo "Ejecutando $f (utf8mb4)"
+  echo "Ejecutando $f"
   sed "s/USE inmobiliaria_db;/USE \`$DB\`;/" "backend/$f" | mysql_remoto --default-character-set=utf8mb4 "$DB"
 done
 
+echo "Verificación de tildes (debe decir: Juan Carlos Pérez):"
+mysql_remoto -N "$DB" --default-character-set=utf8mb4 -e "SELECT nombre FROM usuarios WHERE email='juan.perez@inmobiliaria.com';"
 echo "Tablas y filas cargadas:"
 mysql_remoto -N "$DB" -e "SELECT table_name, table_rows FROM information_schema.tables WHERE table_schema='$DB' ORDER BY table_name;"
 echo "LISTO: base $DB cargada."
