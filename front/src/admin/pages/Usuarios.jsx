@@ -5,17 +5,16 @@ import SearchBar from "../components/SearchBar";
 import Modal from "../components/Modal";
 import ConfirmDialog from "../components/ConfirmDialog";
 import AdminPagination from "../components/AdminPagination";
-import { getUsuarios, createUsuario } from "../services/usuariosService";
-import { getUsuariosMock, setUsuariosMock } from "../../auth/mockUsers";
+import { getUsuarios, createUsuario, updateUsuario, cambiarEstadoUsuario } from "../services/usuariosService";
+import { useAuth } from "../../auth/useAuth";
 
 /**
  * Usuarios / Agentes — Panel Administrativo
  *
  * Módulo conectado a Spring Boot con autenticación JWT y autorización RBAC (ROLE_ADMIN).
- * Crea nuevos agentes hasheando sus contraseñas en BCrypt en el backend.
+ * Crea y edita agentes (contraseñas con BCrypt en el backend) y los activa o desactiva.
+ * La desactivación es lógica: el usuario conserva su historial y no puede iniciar sesión.
  */
-
-const ESTADO_OPTIONS = ["Activo", "Inactivo"];
 
 const COLUMNS = [
   "ID", "Nombre", "Email", "Rol", "Teléfono", "Estado", "Acciones",
@@ -26,8 +25,8 @@ const INITIAL_FORM = {
   email: "",
   rol: "AGENTE",
   telefono: "",
+  cargo: "Asesor Inmobiliario",
   password: "",
-  estado: "Activo",
 };
 
 export default function Usuarios() {
@@ -37,22 +36,27 @@ export default function Usuarios() {
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [deletingId, setDeletingId] = useState(null);
+  const [usuarioEstado, setUsuarioEstado] = useState(null);
   const [saveError, setSaveError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [page, setPage] = useState(1);
   const PER_PAGE = 10;
+  const { usuario: sesion } = useAuth();
 
   const cargarUsuarios = async () => {
+    setLoading(true);
+    setLoadError("");
     try {
       const data = await getUsuarios();
-      if (Array.isArray(data) && data.length > 0) {
-        setUsuarios(data);
-        return;
-      }
-    } catch (_) {
-      // Si el backend aún no responde, recurre a datos locales
+      setUsuarios(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setUsuarios([]);
+      setLoadError(err.message || "No se pudo cargar la lista de usuarios desde el servidor.");
+    } finally {
+      setLoading(false);
     }
-    setUsuarios(getUsuariosMock());
   };
 
   useEffect(() => {
@@ -78,45 +82,58 @@ export default function Usuarios() {
   const openEdit = (u) => {
     setEditingId(u.id);
     setSaveError("");
-    setForm({ 
-      nombre: u.nombre, 
-      email: u.email, 
-      rol: u.rol, 
-      telefono: u.telefono || "", 
+    setForm({
+      nombre: u.nombre,
+      email: u.email,
+      rol: u.rol,
+      telefono: u.telefono || "",
+      cargo: u.cargo || "",
       password: "",
-      estado: u.estado || "Activo"
     });
     setModalOpen(true);
   };
 
   const handleSave = async () => {
-    if (!form.nombre.trim() || !form.email.trim()) return;
+    if (!form.nombre.trim() || !form.email.trim()) {
+      setSaveError("El nombre y el correo son obligatorios.");
+      return;
+    }
+    if (editingId === null && form.password.length < 6) {
+      setSaveError("La contraseña inicial debe tener al menos 6 caracteres.");
+      return;
+    }
     setSaveError("");
-
-    if (editingId !== null) {
-      // Edición local
-      const newList = usuarios.map((u) => (u.id === editingId ? { ...u, ...form } : u));
-      setUsuarios(newList);
-      setUsuariosMock(newList);
-      setModalOpen(false);
-    } else {
-      // Registro en la API
-      try {
+    setSaving(true);
+    try {
+      if (editingId !== null) {
+        await updateUsuario(editingId, form);
+      } else {
         await createUsuario(form);
-        await cargarUsuarios();
-        setModalOpen(false);
-      } catch (err) {
-        setSaveError(err.message || "Error al crear agente en el backend");
       }
+      await cargarUsuarios();
+      setModalOpen(false);
+    } catch (err) {
+      setSaveError(err.message || "No se pudo guardar el usuario.");
+    } finally {
+      setSaving(false);
     }
   };
 
-  const askDelete = (id) => { setDeletingId(id); setConfirmOpen(true); };
-  const handleDelete = () => {
-    const newList = usuarios.filter((u) => u.id !== deletingId);
-    setUsuarios(newList);
-    setUsuariosMock(newList);
-    setConfirmOpen(false);
+  const esCuentaPropia = (u) => sesion?.email && u.email?.toLowerCase() === sesion.email.toLowerCase();
+
+  const askCambiarEstado = (u) => { setUsuarioEstado(u); setConfirmOpen(true); };
+  const handleCambiarEstado = async () => {
+    if (!usuarioEstado) return;
+    const nuevo = usuarioEstado.estado === "Activo" ? "Inactivo" : "Activo";
+    try {
+      await cambiarEstadoUsuario(usuarioEstado.id, nuevo);
+      await cargarUsuarios();
+    } catch (err) {
+      setLoadError(err.message || "No se pudo cambiar el estado del usuario.");
+    } finally {
+      setConfirmOpen(false);
+      setUsuarioEstado(null);
+    }
   };
 
   const rolClass = { ADMIN: "status-admin", AGENTE: "status-agente" };
@@ -149,10 +166,21 @@ export default function Usuarios() {
           marginBottom: "4px",
           marginTop: "16px",
         }}>
-          📝 Los usuarios creados aquí tendrán el rol de AGENTE y se guardan en la sesión actual.
+          📝 Los usuarios creados aquí tienen el rol de AGENTE. Desactivar un usuario conserva su historial e impide que inicie sesión.
         </div>
 
-        {filtered.length === 0 ? (
+        {loadError && (
+          <div style={{
+            margin: "12px 24px 0", padding: "10px 14px", background: "#fef2f2",
+            border: "1px solid #f87171", color: "#b91c1c", borderRadius: "6px", fontSize: "13px",
+          }}>
+            ⚠ {loadError}
+          </div>
+        )}
+
+        {loading ? (
+          <p style={{ padding: "24px", color: "#888" }}>Cargando usuarios...</p>
+        ) : filtered.length === 0 ? (
           <EmptyState
             icon="👤"
             title="No hay usuarios registrados"
@@ -202,7 +230,15 @@ export default function Usuarios() {
                       <td>
                         <div className="td-actions">
                           <button className="btn-admin-icon btn-edit" onClick={() => openEdit(u)} title="Editar">✏️</button>
-                          <button className="btn-admin-icon btn-delete" onClick={() => askDelete(u.id)} title="Eliminar">🗑️</button>
+                          {!esCuentaPropia(u) && (
+                            <button
+                              className={`btn-admin-icon ${u.estado === "Activo" ? "btn-delete" : "btn-edit"}`}
+                              onClick={() => askCambiarEstado(u)}
+                              title={u.estado === "Activo" ? "Desactivar" : "Activar"}
+                            >
+                              {u.estado === "Activo" ? "⛔" : "✅"}
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -227,8 +263,8 @@ export default function Usuarios() {
         footer={
           <>
             <button className="btn-cancel" onClick={() => setModalOpen(false)}>Cancelar</button>
-            <button className="btn-admin btn-admin-primary" onClick={handleSave}>
-              {editingId ? "Guardar cambios" : "Crear usuario"}
+            <button className="btn-admin btn-admin-primary" onClick={handleSave} disabled={saving}>
+              {saving ? "Guardando..." : editingId ? "Guardar cambios" : "Crear usuario"}
             </button>
           </>
         }
@@ -270,20 +306,22 @@ export default function Usuarios() {
             </div>
             <div className="admin-form-group">
               <label className="admin-form-label">Rol</label>
-              <input className="admin-form-control" value="AGENTE" disabled style={{ background: "#f5f5f5" }} />
+              <input className="admin-form-control" value={form.rol || "AGENTE"} disabled style={{ background: "#f5f5f5" }} />
             </div>
           </div>
           <div className="admin-form-row">
             <div className="admin-form-group">
-              <label className="admin-form-label">Estado</label>
-              <select className="admin-form-control" value={form.estado}
-                onChange={(e) => setForm({ ...form, estado: e.target.value })}>
-                {ESTADO_OPTIONS.map((s) => <option key={s}>{s}</option>)}
-              </select>
+              <label className="admin-form-label">Cargo</label>
+              <input className="admin-form-control" placeholder="Asesor Inmobiliario"
+                value={form.cargo}
+                onChange={(e) => setForm({ ...form, cargo: e.target.value })} />
             </div>
             <div className="admin-form-group">
-              <label className="admin-form-label">Contraseña inicial</label>
-              <input type="text" className="admin-form-control" placeholder="Ej. agente123"
+              <label className="admin-form-label">
+                {editingId ? "Nueva contraseña (opcional)" : "Contraseña inicial *"}
+              </label>
+              <input type="password" className="admin-form-control" autoComplete="new-password"
+                placeholder={editingId ? "Dejar vacío para no cambiarla" : "Mínimo 6 caracteres"}
                 value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })} />
             </div>
@@ -292,9 +330,14 @@ export default function Usuarios() {
       </Modal>
 
       <ConfirmDialog
-        open={confirmOpen} onClose={() => setConfirmOpen(false)}
-        onConfirm={handleDelete} title="¿Eliminar usuario?"
-        message="Esta acción eliminará el usuario permanentemente. Esta operación no se puede deshacer."
+        open={confirmOpen} onClose={() => { setConfirmOpen(false); setUsuarioEstado(null); }}
+        onConfirm={handleCambiarEstado}
+        confirmLabel={usuarioEstado?.estado === "Activo" ? "Desactivar" : "Activar"}
+        icon={usuarioEstado?.estado === "Activo" ? "⛔" : "✅"}
+        title={usuarioEstado?.estado === "Activo" ? "¿Desactivar usuario?" : "¿Activar usuario?"}
+        message={usuarioEstado?.estado === "Activo"
+          ? `${usuarioEstado?.nombre} no podrá iniciar sesión. Su historial de propiedades, operaciones y comisiones se conserva.`
+          : `${usuarioEstado?.nombre} podrá volver a iniciar sesión.`}
       />
     </AdminLayout>
   );

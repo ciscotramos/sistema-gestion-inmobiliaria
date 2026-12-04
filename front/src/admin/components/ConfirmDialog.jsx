@@ -11,11 +11,11 @@
  */
 import Modal from "./Modal";
 
-export default function ConfirmDialog({ open, onClose, onConfirm, title, message }) {
+export default function ConfirmDialog({ open, onClose, onConfirm, title, message, confirmLabel = "Eliminar", icon = "🗑️" }) {
   return (
     <Modal open={open} onClose={onClose} title="" size="sm">
       <div className="confirm-body">
-        <div className="confirm-icon">🗑️</div>
+        <div className="confirm-icon">{icon}</div>
         <h3>{title || "¿Estás seguro?"}</h3>
         <p>{message || "Esta acción no se puede deshacer."}</p>
       </div>
@@ -24,7 +24,7 @@ export default function ConfirmDialog({ open, onClose, onConfirm, title, message
           Cancelar
         </button>
         <button className="btn-danger" onClick={onConfirm}>
-          Eliminar
+          {confirmLabel}
         </button>
       </div>
     </Modal>
