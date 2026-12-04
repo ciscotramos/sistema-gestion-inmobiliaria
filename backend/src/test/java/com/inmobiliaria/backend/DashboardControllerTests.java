@@ -1,6 +1,10 @@
 package com.inmobiliaria.backend;
 
+import com.inmobiliaria.backend.model.Contacto;
+import com.inmobiliaria.backend.model.SolicitudVisita;
 import com.inmobiliaria.backend.model.Usuario;
+import com.inmobiliaria.backend.repository.ContactoRepository;
+import com.inmobiliaria.backend.repository.SolicitudVisitaRepository;
 import com.inmobiliaria.backend.repository.UsuarioRepository;
 import com.inmobiliaria.backend.security.JwtService;
 import org.junit.jupiter.api.*;
@@ -9,6 +13,8 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.hamcrest.Matchers.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -28,6 +34,15 @@ public class DashboardControllerTests {
     @Autowired
     private JwtService jwtService;
 
+    @Autowired
+    private ContactoRepository contactoRepository;
+
+    @Autowired
+    private SolicitudVisitaRepository solicitudVisitaRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
     private String tokenAdmin;
     private String tokenAgenteJuan;
     private String tokenAgenteCarlos;
@@ -44,6 +59,48 @@ public class DashboardControllerTests {
         tokenAgenteJuan = jwtService.generateToken(agenteJuan);
         tokenAgenteCarlos = jwtService.generateToken(agenteCarlos);
         tokenAgenteMaria = jwtService.generateToken(agenteMaria);
+
+        prepararEstadoEsperado(agenteJuan.getId());
+    }
+
+    /**
+     * Las aserciones de esta clase asumen el estado que dejan ContactoControllerTests
+     * (contacto 6 reasignado a Juan Pérez) y SolicitudVisitaControllerTests (visita 1
+     * en estado Confirmada). Se fija ese estado aquí para que el resultado no dependa
+     * del orden en que se ejecutan las clases de prueba. La escritura va al Master y
+     * se espera a que la Replica la refleje, porque el dashboard lee de la Replica.
+     */
+    private void prepararEstadoEsperado(Integer juanId) {
+        TransactionTemplate escritura = new TransactionTemplate(transactionManager);
+        escritura.executeWithoutResult(status -> {
+            Contacto contacto = contactoRepository.findById(6).orElseThrow();
+            if (contacto.getAgente() == null || !juanId.equals(contacto.getAgente().getId())) {
+                contacto.setAgente(usuarioRepository.getReferenceById(juanId));
+                contactoRepository.save(contacto);
+            }
+            SolicitudVisita visita = solicitudVisitaRepository.findById(1).orElseThrow();
+            if (!"Confirmada".equals(visita.getEstado())) {
+                visita.setEstado("Confirmada");
+                solicitudVisitaRepository.save(visita);
+            }
+        });
+
+        TransactionTemplate lectura = new TransactionTemplate(transactionManager);
+        lectura.setReadOnly(true);
+        for (int intento = 0; intento < 50; intento++) {
+            Boolean replicado = lectura.execute(status ->
+                    juanId.equals(contactoRepository.findById(6).orElseThrow().getAgente().getId())
+                            && "Confirmada".equals(solicitudVisitaRepository.findById(1).orElseThrow().getEstado()));
+            if (Boolean.TRUE.equals(replicado)) {
+                return;
+            }
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
     }
 
     @Test
