@@ -70,6 +70,15 @@ public class Propiedad {
     @Column(nullable = false)
     private Boolean activo = true;
 
+    /**
+     * Bloqueo optimista: Hibernate incrementa este número en cada actualización y
+     * agrega "WHERE version = ?" al UPDATE. Si otro usuario guardó antes, el UPDATE
+     * no afecta filas y se lanza OptimisticLockingFailureException (HTTP 409).
+     */
+    @Version
+    @Column(nullable = false)
+    private Integer version;
+
     @Column(name = "creado_en", insertable = false, updatable = false)
     private LocalDateTime creadoEn;
 
@@ -256,6 +265,14 @@ public class Propiedad {
 
     public Boolean getActivo() {
         return activo;
+    }
+
+    public Integer getVersion() {
+        return version;
+    }
+
+    public void setVersion(Integer version) {
+        this.version = version;
     }
 
     public void setActivo(Boolean activo) {

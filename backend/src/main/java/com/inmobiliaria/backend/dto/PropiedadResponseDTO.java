@@ -29,6 +29,8 @@ public class PropiedadResponseDTO {
     private String estado;
     private Boolean destacada;
     private Boolean activo;
+    /** Versión del registro; el cliente la devuelve al editar para detectar conflictos. */
+    private Integer version;
     private LocalDateTime creadoEn;
     private LocalDateTime actualizadoEn;
     private List<CaracteristicaResponseDTO> caracteristicas = new ArrayList<>();
@@ -73,6 +75,7 @@ public class PropiedadResponseDTO {
             this.estado = propiedad.getEstado();
             this.destacada = propiedad.getDestacada();
             this.activo = propiedad.getActivo();
+            this.version = propiedad.getVersion();
             this.creadoEn = propiedad.getCreadoEn();
             this.actualizadoEn = propiedad.getActualizadoEn();
 
@@ -254,6 +257,14 @@ public class PropiedadResponseDTO {
 
     public Boolean getActivo() {
         return activo;
+    }
+
+    public Integer getVersion() {
+        return version;
+    }
+
+    public void setVersion(Integer version) {
+        this.version = version;
     }
 
     public void setActivo(Boolean activo) {

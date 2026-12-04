@@ -4,6 +4,8 @@ import com.inmobiliaria.backend.dto.ErrorResponseDTO;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -63,6 +65,34 @@ public class GlobalExceptionHandler {
                 request.getRequestURI()
         );
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(error);
+    }
+
+    /** Edición simultánea detectada por @Version: el cliente debe recargar y reintentar. */
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponseDTO> handleOptimisticLockingFailure(
+            OptimisticLockingFailureException ex, HttpServletRequest request) {
+        log.warn("Conflicto de edición simultánea en {}: {}", request.getRequestURI(), ex.getMessage());
+        ErrorResponseDTO error = new ErrorResponseDTO(
+                HttpStatus.CONFLICT.value(),
+                "Conflict",
+                "El recurso fue modificado por otro usuario mientras lo editaba. Recargue los datos e intente nuevamente.",
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
+    }
+
+    /** Bloqueo pesimista no obtenido (tiempo de espera o deadlock): el recurso está en uso. */
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponseDTO> handlePessimisticLockingFailure(
+            PessimisticLockingFailureException ex, HttpServletRequest request) {
+        log.warn("Recurso bloqueado por otra transacción en {}: {}", request.getRequestURI(), ex.getMessage());
+        ErrorResponseDTO error = new ErrorResponseDTO(
+                HttpStatus.CONFLICT.value(),
+                "Conflict",
+                "El recurso está siendo procesado por otro usuario. Intente nuevamente en unos segundos.",
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
     }
 
     /** Demasiados intentos fallidos de inicio de sesión: protección contra fuerza bruta. */

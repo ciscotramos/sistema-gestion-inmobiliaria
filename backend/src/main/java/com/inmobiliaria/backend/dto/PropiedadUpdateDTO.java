@@ -63,6 +63,12 @@ public class PropiedadUpdateDTO {
 
     private Set<Integer> caracteristicasIds = new HashSet<>();
 
+    /**
+     * Versión que el cliente leyó antes de editar (opcional). Si se envía y no coincide
+     * con la actual, otro usuario modificó la propiedad y se responde HTTP 409.
+     */
+    private Integer version;
+
     public PropiedadUpdateDTO() {}
 
     public String getTitulo() {
@@ -183,6 +189,14 @@ public class PropiedadUpdateDTO {
 
     public void setDestacada(Boolean destacada) {
         this.destacada = destacada;
+    }
+
+    public Integer getVersion() {
+        return version;
+    }
+
+    public void setVersion(Integer version) {
+        this.version = version;
     }
 
     public Boolean getActivo() {

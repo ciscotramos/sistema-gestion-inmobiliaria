@@ -255,6 +255,7 @@ export default function Propiedades() {
       agente_id: prop.agenteId || prop.agente?.id || prop.agente_id || "",
       imagen_principal: imgUrl,
       caracteristicas_ids: caracIds,
+      version: prop.version ?? null,
     });
     setModalOpen(true);
   };
@@ -313,6 +314,8 @@ export default function Propiedades() {
         activo: true,
         caracteristicasIds: form.caracteristicas_ids || [],
         imagenes: form.imagen_principal ? [form.imagen_principal] : [],
+        // Bloqueo optimista: si otro usuario guardó antes, la API responde 409
+        version: editingId !== null ? form.version ?? null : undefined,
       };
 
       if (editingId !== null) {
