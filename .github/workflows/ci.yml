@@ -1,0 +1,75 @@
+name: CI
+
+# Integración continua: en cada Pull Request y en cada push a main/develop
+# compila el backend, ejecuta toda la suite de pruebas contra un MySQL real
+# (con los scripts de esquema y datos del repositorio) y construye el frontend.
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  backend:
+    name: Backend (compilación y pruebas)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root
+          MYSQL_DATABASE: inmobiliaria_db
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pci-root"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT_MASTER: "3306"
+      # En CI un solo servidor MySQL atiende como Master y como Replica
+      DB_PORT_REPLICA: "3306"
+      DB_NAME: inmobiliaria_db
+      DB_USER: root
+      DB_PASSWORD: ci-root
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Cargar esquema y datos iniciales
+        run: |
+          for f in schema_v1.sql data.sql schema_tickets.sql data_tickets.sql; do
+            echo "Ejecutando $f"
+            mysql -h 127.0.0.1 -uroot -pci-root --default-character-set=utf8mb4 inmobiliaria_db < backend/$f
+          done
+      - name: Generar secreto JWT temporal
+        run: echo "JWT_SECRET=$(openssl rand -base64 48)" >> "$GITHUB_ENV"
+      - name: Compilar y ejecutar pruebas
+        run: mvn -B -f backend/pom.xml verify
+      - name: Publicar reporte de pruebas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reporte-pruebas-backend
+          path: backend/target/surefire-reports/
+          if-no-files-found: ignore
+
+  frontend:
+    name: Frontend (construcción)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: front/package-lock.json
+      - name: Instalar dependencias
+        run: npm ci
+        working-directory: front
+      - name: Construir
+        run: npm run build
+        working-directory: front
