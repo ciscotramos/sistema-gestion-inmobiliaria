@@ -22,3 +22,24 @@ export const createUsuario = async (data) => {
     },
   });
 };
+
+export const updateUsuario = async (id, data) => {
+  return await apiRequest(`/api/admin/agentes/${id}`, {
+    method: "PUT",
+    body: {
+      nombre: data.nombre,
+      email: data.email,
+      telefono: data.telefono || "",
+      cargo: data.cargo || "",
+      // Vacío = no se cambia la contraseña
+      password: data.password || "",
+    },
+  });
+};
+
+export const cambiarEstadoUsuario = async (id, estado) => {
+  return await apiRequest(`/api/admin/agentes/${id}/estado`, {
+    method: "PATCH",
+    body: { estado },
+  });
+};

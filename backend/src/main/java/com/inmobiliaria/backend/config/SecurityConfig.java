@@ -118,6 +118,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/propiedades/**").hasAnyRole("ADMIN", "AGENTE")
                         .requestMatchers(HttpMethod.PATCH, "/api/propiedades/**").hasAnyRole("ADMIN", "AGENTE")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        // Reportes gerenciales
+                        .requestMatchers("/api/reportes/**").hasRole("ADMIN")
                         .requestMatchers("/api/agente/**").hasAnyRole("ADMIN", "AGENTE")
                         // Rutas del módulo de tickets (ITIL)
                         .requestMatchers(HttpMethod.GET, "/api/tickets/catalogos/**").hasAnyRole("ADMIN", "AGENTE")
