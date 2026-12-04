@@ -33,10 +33,12 @@ Para un entorno local: `-e BASE_URL=http://localhost:8080`.
 
 | Métrica de k6 | Indicador del SLA | Meta |
 |---|---|---|
-| `http_req_duration` p(95) | Tiempo de respuesta P95 | ≤ 600 ms |
-| `http_req_failed` | Tasa de errores | ≤ 0.5 % |
-| `checks` | Respuestas correctas | ≥ 99 % |
-| `http_reqs` (rate) | Rendimiento (solicitudes por segundo) | Referencia |
+| `http_req_duration{medido:si}` p(95) | Tiempo de respuesta P95 | ≤ 600 ms |
+| `http_req_failed{medido:si}` | Tasa de errores | ≤ 0.5 % |
+| `checks{medido:si}` | Respuestas correctas | ≥ 99 % |
+| `http_reqs{medido:si}` | Peticiones medidas (debe ser > 0) y solicitudes por segundo | Referencia |
+
+Las métricas con la etiqueta `medido:si` excluyen el calentamiento de `setup()`.
 
 Si un umbral no se cumple, k6 lo marca con ✗ y termina con código de salida 99.
 
@@ -47,6 +49,9 @@ servidor. Guardar capturas del tablero y del resumen de k6 como evidencia.
 ## Consideraciones
 
 - Render (plan gratuito) suspende el servicio por inactividad. El script hace
-  una petición de calentamiento en `setup()` para no medir el arranque en frío.
+  hasta 5 peticiones de calentamiento en `setup()` (límite total de 5 minutos)
+  para no medir el arranque en frío; esas peticiones no cuentan en los umbrales.
+- El umbral `http_reqs{medido:si}: count>0` hace fallar la prueba si no se
+  ejecutó ninguna petición, para no dar por buena una corrida sin datos.
 - La latencia medida incluye la red entre la máquina que ejecuta k6 y Render.
   Indicar en el informe desde dónde se ejecutó la prueba.

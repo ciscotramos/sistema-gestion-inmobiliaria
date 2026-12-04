@@ -46,10 +46,15 @@ const PERFILES = {
 
 export const options = {
   stages: PERFILES[PERFIL] || PERFILES.carga,
+  // Render (plan gratuito) puede tardar más de 1 minuto en despertar
+  setupTimeout: '300s',
+  // Los umbrales se aplican solo a las peticiones medidas (etiqueta "medido"),
+  // no al calentamiento de setup(), que incluye el arranque en frío de Render.
   thresholds: {
-    http_req_duration: ['p(95)<600'],
-    http_req_failed: ['rate<0.005'],
-    checks: ['rate>0.99'],
+    'http_reqs{medido:si}': ['count>0'],            // sin peticiones la prueba no es válida
+    'checks{medido:si}': ['rate>0.99'],
+    'http_req_duration{medido:si}': ['p(95)<600'],   // SLA: P95 <= 600 ms
+    'http_req_failed{medido:si}': ['rate<0.005'],    // SLA: errores <= 0.5 %
     'http_req_duration{flujo:catalogo}': ['p(95)<600'],
     'http_req_duration{flujo:detalle}': ['p(95)<600'],
   },
@@ -59,11 +64,16 @@ export const options = {
 // Render (plan gratuito) suspende el servicio por inactividad: se "despierta"
 // antes de medir para no contar el arranque en frío como latencia del sistema.
 export function setup() {
-  const r = http.get(`${BASE}/actuator/health`, { timeout: '180s' });
-  if (r.status !== 200) {
-    throw new Error(`El backend no respondió al calentamiento (HTTP ${r.status}) en ${BASE}`);
+  let r = null;
+  for (let intento = 1; intento <= 5; intento++) {
+    r = http.get(`${BASE}/actuator/health`, { timeout: '55s', tags: { flujo: 'calentamiento' } });
+    if (r.status === 200) break;
+    console.log(`Calentamiento ${intento}/5: HTTP ${r.status}; Render aún está despertando...`);
   }
-  const lista = http.get(`${BASE}/api/propiedades?page=0&size=50`, { timeout: '60s' });
+  if (!r || r.status !== 200) {
+    throw new Error(`El backend no respondió al calentamiento (HTTP ${r ? r.status : 'sin respuesta'}) en ${BASE}`);
+  }
+  const lista = http.get(`${BASE}/api/propiedades?page=0&size=50`, { timeout: '60s', tags: { flujo: 'calentamiento' } });
   const ids = (lista.json('content') || []).map((p) => p.id);
   if (ids.length === 0) {
     throw new Error('El catálogo no devolvió propiedades; no hay datos para la prueba de detalle.');
@@ -73,21 +83,21 @@ export function setup() {
 
 export default function (data) {
   group('catalogo', () => {
-    const r = http.get(`${BASE}/api/propiedades?page=0&size=12`, { tags: { flujo: 'catalogo' } });
-    check(r, { 'catálogo 200': (x) => x.status === 200 });
+    const r = http.get(`${BASE}/api/propiedades?page=0&size=12`, { tags: { flujo: 'catalogo', medido: 'si' } });
+    check(r, { 'catálogo 200': (x) => x.status === 200 }, { medido: 'si' });
   });
 
   group('detalle', () => {
     const id = data.ids[Math.floor(Math.random() * data.ids.length)];
-    const r = http.get(`${BASE}/api/propiedades/${id}`, { tags: { flujo: 'detalle' } });
-    check(r, { 'detalle 200': (x) => x.status === 200 });
+    const r = http.get(`${BASE}/api/propiedades/${id}`, { tags: { flujo: 'detalle', medido: 'si' } });
+    check(r, { 'detalle 200': (x) => x.status === 200 }, { medido: 'si' });
   });
 
   group('filtros', () => {
-    const d = http.get(`${BASE}/api/distritos`, { tags: { flujo: 'filtros' } });
-    const c = http.get(`${BASE}/api/caracteristicas`, { tags: { flujo: 'filtros' } });
-    check(d, { 'distritos 200': (x) => x.status === 200 });
-    check(c, { 'características 200': (x) => x.status === 200 });
+    const d = http.get(`${BASE}/api/distritos`, { tags: { flujo: 'filtros', medido: 'si' } });
+    const c = http.get(`${BASE}/api/caracteristicas`, { tags: { flujo: 'filtros', medido: 'si' } });
+    check(d, { 'distritos 200': (x) => x.status === 200 }, { medido: 'si' });
+    check(c, { 'características 200': (x) => x.status === 200 }, { medido: 'si' });
   });
 
   // Tiempo de lectura de un usuario real entre páginas
