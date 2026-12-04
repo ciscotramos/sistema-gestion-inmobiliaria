@@ -7,6 +7,7 @@ import com.inmobiliaria.backend.repository.*;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -186,6 +187,11 @@ public class PropiedadService {
         // Validación de permisos: AGENTE solo puede modificar sus propiedades
         validarPropiedadDeAgente(propiedad, usuarioActual);
 
+        // Bloqueo optimista: el formulario se abrió con una versión que ya no es la actual
+        if (dto.getVersion() != null && !dto.getVersion().equals(propiedad.getVersion())) {
+            throw new ObjectOptimisticLockingFailureException(Propiedad.class, id);
+        }
+
         if (dto.getTitulo() != null) propiedad.setTitulo(dto.getTitulo().trim());
         if (dto.getDescripcion() != null) propiedad.setDescripcion(dto.getDescripcion().trim());
         if (dto.getOperacion() != null) propiedad.setOperacion(dto.getOperacion());
@@ -219,7 +225,8 @@ public class PropiedadService {
             propiedad.setCaracteristicas(new HashSet<>(caracs));
         }
 
-        Propiedad actualizada = propiedadRepository.save(propiedad);
+        // saveAndFlush: el UPDATE se ejecuta aquí, así la respuesta ya lleva la versión nueva
+        Propiedad actualizada = propiedadRepository.saveAndFlush(propiedad);
         return new PropiedadResponseDTO(actualizada);
     }
 
