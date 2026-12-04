@@ -56,6 +56,13 @@
 			<scope>runtime</scope>
 		</dependency>
 
+		<!-- Documentación interactiva de la API (OpenAPI 3 + Swagger UI) -->
+		<dependency>
+			<groupId>org.springdoc</groupId>
+			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+			<version>2.6.0</version>
+		</dependency>
+
 		<!-- MySQL Connector / J (Driver oficial para MySQL 8) -->
 		<dependency>
 			<groupId>com.mysql</groupId>
