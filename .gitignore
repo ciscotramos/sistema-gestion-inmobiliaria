@@ -42,3 +42,6 @@ backend/backup_*.sql
 **/backups/
 *.bak
 docs/entrega_final/
+
+# Respaldos generados por los scripts de continuidad
+respaldos/
