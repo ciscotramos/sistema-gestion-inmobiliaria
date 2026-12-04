@@ -1,8 +1,9 @@
 name: CI
 
 # Integración continua: en cada Pull Request y en cada push a main/develop
-# compila el backend, ejecuta toda la suite de pruebas contra un MySQL real
-# (con los scripts de esquema y datos del repositorio) y construye el frontend.
+# compila el backend, ejecuta toda la suite de pruebas contra MySQL Master y
+# Replica reales (con los scripts de esquema y datos del repositorio) y
+# construye el frontend.
 on:
   push:
     branches: [main, develop]
@@ -13,22 +14,10 @@ jobs:
   backend:
     name: Backend (compilación y pruebas)
     runs-on: ubuntu-latest
-    services:
-      mysql:
-        image: mysql:8.0
-        env:
-          MYSQL_ROOT_PASSWORD: ci-root
-          MYSQL_DATABASE: inmobiliaria_db
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -pci-root"
-          --health-interval=5s --health-timeout=5s --health-retries=30
     env:
       DB_HOST: 127.0.0.1
       DB_PORT_MASTER: "3306"
-      # En CI un solo servidor MySQL atiende como Master y como Replica
-      DB_PORT_REPLICA: "3306"
+      DB_PORT_REPLICA: "3307"
       DB_NAME: inmobiliaria_db
       DB_USER: root
       DB_PASSWORD: ci-root
@@ -39,12 +28,59 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - name: Cargar esquema y datos iniciales
+
+      # Misma arquitectura que el entorno del equipo: Master (server_id=1, escritura)
+      # y Replica (server_id=2, read_only) con replicación GTID.
+      - name: Levantar MySQL Master y Replica
         run: |
-          for f in schema_v1.sql data.sql schema_tickets.sql data_tickets.sql; do
-            echo "Ejecutando $f"
-            mysql -h 127.0.0.1 -uroot -pci-root --default-character-set=utf8mb4 inmobiliaria_db < backend/$f
+          docker network create red-bd
+          docker run -d --name mysql-master --network red-bd -p 3306:3306 \
+            -e MYSQL_ROOT_PASSWORD=ci-root mysql:8.0 \
+            --server-id=1 --log-bin=mysql-bin --gtid-mode=ON --enforce-gtid-consistency=ON
+          docker run -d --name mysql-replica --network red-bd -p 3307:3306 \
+            -e MYSQL_ROOT_PASSWORD=ci-root mysql:8.0 \
+            --server-id=2 --log-bin=mysql-bin --gtid-mode=ON --enforce-gtid-consistency=ON --read-only=ON
+          for n in mysql-master mysql-replica; do
+            for i in $(seq 1 60); do
+              docker exec $n mysql -uroot -pci-root -e "SELECT 1" >/dev/null 2>&1 && break
+              sleep 2
+            done
           done
+          docker exec mysql-master mysql -uroot -pci-root -e "
+            CREATE USER 'replicador'@'%' IDENTIFIED WITH mysql_native_password BY 'ci-repl';
+            GRANT REPLICATION SLAVE ON *.* TO 'replicador'@'%';"
+          docker exec mysql-replica mysql -uroot -pci-root -e "
+            CHANGE REPLICATION SOURCE TO SOURCE_HOST='mysql-master', SOURCE_USER='replicador',
+              SOURCE_PASSWORD='ci-repl', SOURCE_AUTO_POSITION=1, GET_SOURCE_PUBLIC_KEY=1;
+            START REPLICA;"
+
+      # El convertidor OperacionEstadoConverter asume que schema_v1.sql y data.sql
+      # se cargaron con el cliente en latin1, como en la base del equipo.
+      - name: Cargar esquema y datos iniciales en el Master
+        run: |
+          docker exec mysql-master mysql -uroot -pci-root -e \
+            "CREATE DATABASE inmobiliaria_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+          for f in schema_v1.sql data.sql; do
+            echo "Ejecutando $f (latin1)"
+            docker exec -i mysql-master mysql -uroot -pci-root --default-character-set=latin1 inmobiliaria_db < backend/$f
+          done
+          for f in schema_tickets.sql data_tickets.sql; do
+            echo "Ejecutando $f (utf8mb4)"
+            docker exec -i mysql-master mysql -uroot -pci-root --default-character-set=utf8mb4 inmobiliaria_db < backend/$f
+          done
+
+      - name: Verificar replicación
+        run: |
+          for i in $(seq 1 30); do
+            n=$(docker exec mysql-replica mysql -N -uroot -pci-root -e \
+              "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='inmobiliaria_db'" 2>/dev/null || echo 0)
+            [ "$n" -ge 16 ] && break
+            sleep 2
+          done
+          docker exec mysql-replica mysql -uroot -pci-root -e "SHOW REPLICA STATUS\G" | grep -E "Replica_IO_Running|Replica_SQL_Running|Last_.*Error:"
+          echo "Tablas en la Replica: $n"
+          [ "$n" -ge 16 ]
+
       - name: Generar secreto JWT temporal
         run: echo "JWT_SECRET=$(openssl rand -base64 48)" >> "$GITHUB_ENV"
       - name: Compilar y ejecutar pruebas
@@ -56,6 +92,11 @@ jobs:
           name: reporte-pruebas-backend
           path: backend/target/surefire-reports/
           if-no-files-found: ignore
+      - name: Registros de MySQL si falla
+        if: failure()
+        run: |
+          docker logs --tail=40 mysql-master
+          docker logs --tail=40 mysql-replica
 
   frontend:
     name: Frontend (construcción)
