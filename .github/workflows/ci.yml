@@ -114,3 +114,84 @@ jobs:
       - name: Construir
         run: npm run build
         working-directory: front
+
+  alta-disponibilidad:
+    name: Alta disponibilidad (replicación, 2 nodos + Nginx y failover)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generar .env temporal
+        run: |
+          cat > .env <<EOF2
+          DB_PASSWORD=ci-master-$(openssl rand -hex 8)
+          DB_REPLICATION_PASSWORD=ci-repl-$(openssl rand -hex 8)
+          JWT_SECRET=$(openssl rand -base64 48 | tr -d '\n')
+          EOF2
+      - name: Levantar MySQL Master y Replica
+        run: |
+          docker compose up -d --wait mysql-master mysql-replica
+          docker compose up replica-init --exit-code-from replica-init
+      - name: Verificar replicación y solo lectura de la Replica
+        run: ./scripts/verificar-replicacion.sh
+      - name: Levantar 2 nodos de la API y el balanceador
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.ha.yml up -d --build --wait balanceador
+          docker compose -f docker-compose.yml -f docker-compose.ha.yml ps
+      - name: Prueba de failover con tráfico continuo
+        run: |
+          set -o pipefail
+          ./scripts/prueba-failover.sh 2>&1 | tee evidencia-failover.log
+      - name: Guardar la evidencia
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencia-failover
+          path: evidencia-failover.log
+          if-no-files-found: ignore
+      - name: Registros si falla
+        if: failure()
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.ha.yml logs --tail=80 balanceador api-node-1 api-node-2
+          docker compose logs --tail=40 mysql-master mysql-replica replica-init
+
+  respaldo-automatico:
+    name: Respaldo automático (cifrado, copia inmutable y restauración)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generar .env temporal (ciclo de respaldo cada 20 s para la prueba)
+        run: |
+          cat > .env <<EOF2
+          DB_PASSWORD=ci-master-$(openssl rand -hex 8)
+          DB_REPLICATION_PASSWORD=ci-repl-$(openssl rand -hex 8)
+          JWT_SECRET=$(openssl rand -base64 48 | tr -d '\n')
+          BACKUP_PASS=ci-backup-$(openssl rand -hex 16)
+          BACKUP_INTERVALO_SEGUNDOS=20
+          EOF2
+      - name: Levantar MySQL, almacén S3 y contenedor de respaldos
+        run: |
+          docker compose up -d --wait mysql-master mysql-replica
+          docker compose up replica-init --exit-code-from replica-init
+          docker compose -f docker-compose.yml -f docker-compose.backup.yml up -d --build respaldo
+      - name: Prueba de respaldo automático, inmutabilidad y restauración desde la copia externa
+        run: |
+          set -o pipefail
+          set -a; source .env; set +a
+          ./scripts/prueba-respaldo-automatico.sh 2>&1 | tee evidencia-respaldo-automatico.log
+      - name: Registro del contenedor de respaldos
+        if: always()
+        run: docker logs inmobiliaria-respaldo > registro-contenedor-respaldo.log 2>&1 || true
+      - name: Guardar la evidencia
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencia-respaldo-automatico
+          path: |
+            evidencia-respaldo-automatico.log
+            registro-contenedor-respaldo.log
+          if-no-files-found: ignore
+      - name: Registros si falla
+        if: failure()
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.backup.yml logs --tail=60 respaldo almacen-s3
+          docker compose logs --tail=40 mysql-master
