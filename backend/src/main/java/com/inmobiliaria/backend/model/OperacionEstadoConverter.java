@@ -3,46 +3,39 @@ package com.inmobiliaria.backend.model;
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
 
+import java.nio.charset.StandardCharsets;
+
 /**
- * Convertidor JPA para sincronizar de manera transparente el estado de la operación
- * con la restricción física de MySQL 'chk_operaciones_estado'.
+ * Normaliza el estado de la operación entre Java y MySQL.
  *
- * En MySQL, 'chk_operaciones_estado' fue definida con el literal latin1 _latin1'En negociacin',
- * cuya representación física en columnas utf8mb4 corresponde a la secuencia de bytes
- * '456E206E65676F6369616369C383C2B36E' ("En negociaci\u00c3\u00b3n").
+ * Historia: la base original del equipo se creó cargando schema_v1.sql y data.sql
+ * con el cliente en latin1, por lo que los textos con tilde quedaron con doble
+ * codificación (por ejemplo "En negociaciÃ³n") y este convertidor escribía
+ * ese valor alterado para cumplir el CHECK chk_operaciones_estado.
  *
- * Este convertidor asegura que:
- * 1. Java / DTOs / Frontend siempre manejen el texto limpio estándar: "En negociación".
- * 2. La base de datos reciba exactamente el valor esperado por el CHECK constraint.
- * 3. Las lecturas de base de datos restauren "En negociación".
+ * Ahora los scripts se cargan en utf8mb4 y el CHECK contiene el texto correcto:
+ * - Hacia la base siempre se escribe el valor limpio ("En negociación").
+ * - Al leer, si encuentra un valor con doble codificación (bases antiguas), lo repara.
  */
 @Converter(autoApply = false)
 public class OperacionEstadoConverter implements AttributeConverter<String, String> {
 
-    public static final String DB_EN_NEGOCIACION = "En negociaci\u00c3\u00b3n";
-    public static final String CLEAN_EN_NEGOCIACION = "En negociación";
-
     @Override
     public String convertToDatabaseColumn(String attribute) {
-        if (attribute == null) {
-            return null;
-        }
-        String trimmed = attribute.trim();
-        if (trimmed.equalsIgnoreCase(CLEAN_EN_NEGOCIACION) || trimmed.equalsIgnoreCase(DB_EN_NEGOCIACION)) {
-            return DB_EN_NEGOCIACION;
-        }
-        return trimmed;
+        return attribute == null ? null : reparar(attribute.trim());
     }
 
     @Override
     public String convertToEntityAttribute(String dbData) {
-        if (dbData == null) {
-            return null;
+        return dbData == null ? null : reparar(dbData.trim());
+    }
+
+    /** Repara un texto UTF-8 que fue leído como latin1 (doble codificación). */
+    static String reparar(String valor) {
+        if (valor.indexOf('Ã') < 0 && valor.indexOf('Â') < 0) {
+            return valor;
         }
-        String trimmed = dbData.trim();
-        if (trimmed.equalsIgnoreCase(DB_EN_NEGOCIACION) || trimmed.equalsIgnoreCase(CLEAN_EN_NEGOCIACION)) {
-            return CLEAN_EN_NEGOCIACION;
-        }
-        return trimmed;
+        String reparado = new String(valor.getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8);
+        return reparado.contains("�") ? valor : reparado;
     }
 }

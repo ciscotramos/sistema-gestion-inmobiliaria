@@ -54,20 +54,20 @@ jobs:
               SOURCE_PASSWORD='ci-repl', SOURCE_AUTO_POSITION=1, GET_SOURCE_PUBLIC_KEY=1;
             START REPLICA;"
 
-      # El convertidor OperacionEstadoConverter asume que schema_v1.sql y data.sql
-      # se cargaron con el cliente en latin1, como en la base del equipo.
+      # Los scripts son UTF-8 y se cargan en utf8mb4: los textos con tilde quedan correctos.
       - name: Cargar esquema y datos iniciales en el Master
         run: |
           docker exec mysql-master mysql -uroot -pci-root -e \
             "CREATE DATABASE inmobiliaria_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-          for f in schema_v1.sql data.sql; do
-            echo "Ejecutando $f (latin1)"
-            docker exec -i mysql-master mysql -uroot -pci-root --default-character-set=latin1 inmobiliaria_db < backend/$f
-          done
-          for f in schema_tickets.sql data_tickets.sql; do
-            echo "Ejecutando $f (utf8mb4)"
+          for f in schema_v1.sql data.sql schema_tickets.sql data_tickets.sql; do
+            echo "Ejecutando $f"
             docker exec -i mysql-master mysql -uroot -pci-root --default-character-set=utf8mb4 inmobiliaria_db < backend/$f
           done
+          # Verificación: ningún nombre debe tener doble codificación (Ã = C3 83 en UTF-8)
+          n=$(docker exec mysql-master mysql -N -uroot -pci-root inmobiliaria_db -e \
+            "SELECT COUNT(*) FROM usuarios WHERE HEX(nombre) LIKE '%C383%'")
+          echo "Nombres con doble codificación: $n"
+          [ "$n" = "0" ]
 
       - name: Verificar replicación
         run: |
