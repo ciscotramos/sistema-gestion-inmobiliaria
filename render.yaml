@@ -9,7 +9,10 @@ services:
     region: oregon
     dockerfilePath: ./backend/Dockerfile.compose
     dockerContext: ./backend
-    healthCheckPath: /actuator/health
+    # Liveness: solo comprueba que la aplicación responde, sin consultar la base. Con
+    # /actuator/health una base lenta bajo carga hacía fallar el chequeo (límite de 5 s)
+    # y Render retiraba la instancia, devolviendo errores a todas las peticiones.
+    healthCheckPath: /actuator/health/liveness
     envVars:
       - key: PORT
         value: "8080"

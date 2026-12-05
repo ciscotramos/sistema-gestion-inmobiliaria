@@ -36,6 +36,7 @@ usar las URL reales que muestra el panel.
 
 3. Esperar a que la API quede *Live* (la primera compilación tarda unos minutos) y
    comprobar `https://<api>.onrender.com/actuator/health` → `{"status":"UP"}`.
+   Render vigila `/actuator/health/liveness`, que no depende de la base de datos.
 
 ## Notas
 
