@@ -196,7 +196,7 @@ export default function Propiedades() {
     setForm({
       ...INITIAL_FORM,
       distrito_id: distritosList[0]?.id || "",
-      agente_id: isAdmin ? (agentes[0]?.id || "") : (usuario?.id || ""),
+      agente_id: isAdmin ? (agentesList[0]?.id || "") : (usuario?.id || ""),
     });
     setModalOpen(true);
   };
