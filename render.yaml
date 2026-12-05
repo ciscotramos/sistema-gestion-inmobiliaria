@@ -3,10 +3,12 @@
 # Las variables con sync: false se completan en el panel de Render al crear el Blueprint.
 services:
   - type: web
-    name: inmobiliaria-api
+    # Virginia (us-east): misma costa que el MySQL de Aiven (DigitalOcean nyc). Con la API
+    # en Oregon cada consulta cruzaba EE. UU. (~70 ms de ida y vuelta) y el catálogo tardaba ~2.7 s.
+    name: inmobiliaria-api-va
     runtime: docker
     plan: free
-    region: oregon
+    region: virginia
     dockerfilePath: ./backend/Dockerfile.compose
     dockerContext: ./backend
     # Liveness: solo comprueba que la aplicación responde, sin consultar la base. Con
@@ -37,7 +39,7 @@ services:
         value: "sslMode=REQUIRED&serverTimezone=UTC"
       - key: JWT_SECRET
         generateValue: true
-      # URL del sitio estático, por ejemplo https://inmobiliaria-web.onrender.com
+      # URL del sitio estático, por ejemplo https://inmobiliaria-web-xxxx.onrender.com
       - key: CORS_ALLOWED_ORIGINS
         sync: false
 
@@ -48,7 +50,7 @@ services:
     buildCommand: npm ci && npm run build
     staticPublishPath: ./dist
     envVars:
-      # URL de la API, por ejemplo https://inmobiliaria-api.onrender.com
+      # URL de la API, por ejemplo https://inmobiliaria-api-va-xxxx.onrender.com
       - key: VITE_API_URL
         sync: false
     routes:

@@ -25,11 +25,11 @@ Debe terminar con `LISTO` y listar 16 tablas.
 
 | Servicio | Variable | Valor |
 |---|---|---|
-| inmobiliaria-api | `DB_HOST`, `DB_HOST_REPLICA` | Host de Aiven (el mismo en las dos) |
-| inmobiliaria-api | `DB_PORT_MASTER`, `DB_PORT_REPLICA` | Puerto de Aiven (el mismo en las dos) |
-| inmobiliaria-api | `DB_USER`, `DB_PASSWORD` | Usuario y contraseña de Aiven |
-| inmobiliaria-api | `CORS_ALLOWED_ORIGINS` | `https://inmobiliaria-web.onrender.com` |
-| inmobiliaria-web | `VITE_API_URL` | `https://inmobiliaria-api.onrender.com` |
+| inmobiliaria-api-va | `DB_HOST`, `DB_HOST_REPLICA` | Host de Aiven (el mismo en las dos) |
+| inmobiliaria-api-va | `DB_PORT_MASTER`, `DB_PORT_REPLICA` | Puerto de Aiven (el mismo en las dos) |
+| inmobiliaria-api-va | `DB_USER`, `DB_PASSWORD` | Usuario y contraseña de Aiven |
+| inmobiliaria-api-va | `CORS_ALLOWED_ORIGINS` | URL real del sitio, por ejemplo `https://inmobiliaria-web-xxxx.onrender.com` |
+| inmobiliaria-web | `VITE_API_URL` | URL real de la API, por ejemplo `https://inmobiliaria-api-va-xxxx.onrender.com` |
 
 `JWT_SECRET` se genera solo. Si Render asigna otros nombres a los servicios,
 usar las URL reales que muestra el panel.
@@ -39,6 +39,11 @@ usar las URL reales que muestra el panel.
    Render vigila `/actuator/health/liveness`, que no depende de la base de datos.
 
 ## Notas
+
+- **Región:** la API debe estar en la misma región que la base. Con el plan Developer,
+  Aiven asigna la región dentro del continente (en este despliegue, DigitalOcean `nyc`);
+  por eso la API va en Render **Virginia**. Con la API en Oregon, cada consulta cruzaba
+  EE. UU. y el catálogo tardaba ~2.7 s solo en idas y vueltas a la base.
 
 - En este despliegue Master y Replica apuntan al mismo servidor: la separación
   real de lecturas y escrituras se demuestra con `docker-compose.yml`.
